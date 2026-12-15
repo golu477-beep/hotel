@@ -36,7 +36,8 @@ router.use(requireAuth, requireAdmin);
 router.get("/dashboard", asyncHandler(async (req, res) => {
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
-  const [todayOrders, todaySales, customerCount, menuCount, daily, weekly, monthly] = await Promise.all([
+  const settledOrderFilter = { $or: [{ paymentStatus: "paid" }, { status: "Delivered", paymentMethod: "cod" }, { status: "Served", paymentMethod: "cod" }] };
+  const [todayOrders, todaySales, customerCount, menuCount, tableCount, totalOrders, totalSales, daily, weekly, monthly] = await Promise.all([
     Order.countDocuments({ createdAt: { $gte: startOfDay } }),
     Order.aggregate([
       { $match: { createdAt: { $gte: startOfDay }, $or: [{ paymentStatus: "paid" }, { status: "Delivered", paymentMethod: "cod" }] } },
@@ -44,6 +45,12 @@ router.get("/dashboard", asyncHandler(async (req, res) => {
     ]),
     User.countDocuments({ role: "customer" }),
     Food.countDocuments(),
+    Table.countDocuments({ isActive: true }),
+    Order.countDocuments(),
+    Order.aggregate([
+      { $match: settledOrderFilter },
+      { $group: { _id: null, total: { $sum: "$total" } } },
+    ]),
     salesSeries(7, "%Y-%m-%d", 24 * 60 * 60 * 1000),
     salesSeries(8, "%G-W%V", 7 * 24 * 60 * 60 * 1000),
     salesByMonth(),
@@ -51,8 +58,11 @@ router.get("/dashboard", asyncHandler(async (req, res) => {
   res.json({
     todayOrders,
     todayRevenue: todaySales[0]?.total || 0,
+    totalOrders,
+    totalRevenue: totalSales[0]?.total || 0,
     customerCount,
     menuCount,
+    tableCount,
     reports: { daily, weekly, monthly },
   });
 }));
@@ -142,7 +152,46 @@ router.patch("/orders/:id/status", asyncHandler(async (req, res) => {
 
 router.get("/customers", asyncHandler(async (req, res) => {
   const customers = await User.find({ role: "customer" }).select("name email createdAt").sort({ createdAt: -1 }).limit(200).lean();
-  res.json({ customers });
+  const customerIds = customers.map((customer) => customer._id);
+  const orderSummaries = await Order.aggregate([
+    { $match: { user: { $in: customerIds } } },
+    { $sort: { createdAt: -1 } },
+    { $group: {
+      _id: "$user",
+      orderCount: { $sum: 1 },
+      totalSpent: { $sum: "$total" },
+      lastOrderAt: { $first: "$createdAt" },
+      lastMobile: { $first: "$customer.mobile" },
+      lastAddress: { $first: "$address" },
+    } },
+  ]);
+  const summaries = new Map(orderSummaries.map((summary) => [String(summary._id), summary]));
+  res.json({
+    customers: customers.map((customer) => ({
+      ...customer,
+      orderCount: summaries.get(String(customer._id))?.orderCount || 0,
+      totalSpent: summaries.get(String(customer._id))?.totalSpent || 0,
+      lastOrderAt: summaries.get(String(customer._id))?.lastOrderAt || null,
+      mobile: summaries.get(String(customer._id))?.lastMobile || "",
+      address: summaries.get(String(customer._id))?.lastAddress || "",
+    })),
+  });
+}));
+
+router.get("/customers/:id", asyncHandler(async (req, res) => {
+  const customer = await User.findOne({ _id: req.params.id, role: "customer" }).select("name email createdAt").lean();
+  if (!customer) return res.status(404).json({ message: "Customer not found." });
+  const orders = await Order.find({ user: customer._id }).sort({ createdAt: -1 }).limit(100).lean();
+  res.json({
+    customer: {
+      ...customer,
+      mobile: orders[0]?.customer?.mobile || "",
+      address: orders[0]?.address || "",
+      orderCount: orders.length,
+      totalSpent: orders.reduce((total, order) => total + order.total, 0),
+    },
+    orders,
+  });
 }));
 
 router.post("/menu", asyncHandler(async (req, res) => {

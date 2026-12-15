@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowRight, ArrowUpRight, Check, ChevronDown, ChevronLeft, Clock3,
-  Download, Leaf, LoaderCircle, MapPin, Menu as MenuIcon, Minus, Plus, Printer, Search, ShoppingBag,
-  SlidersHorizontal, Sparkles, Star, Trash2, Truck, UtensilsCrossed, Volume2, VolumeX, X,
+  ArrowRight, ArrowUpRight, BarChart3, Bell, CalendarDays, Check, CheckCircle2,
+  ChevronDown, ChevronLeft, Clock3, Download, LayoutDashboard, Leaf, LoaderCircle,
+  LogOut, MapPin, Menu as MenuIcon, Minus, Plus, Printer, Search, Settings,
+  IndianRupee, ShoppingBag, SlidersHorizontal, Sparkles, Star, Table2, Trash2, Truck,
+  UtensilsCrossed, Users, Volume2, VolumeX, X,
 } from "lucide-react";
 import QRCode from "qrcode";
 import { api, clearSession, formatPrice, getTableSession, saveSession, saveTableSession } from "./lib/api";
@@ -31,12 +33,14 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [orders, setOrders] = useState([]);
   const [adminData, setAdminData] = useState(null);
-  const [adminSection, setAdminSection] = useState("overview");
+  const [adminSection, setAdminSection] = useState("dashboard");
+  const [adminSidebarOpen, setAdminSidebarOpen] = useState(false);
   const [tableSession, setTableSession] = useState(() => getTableSession());
   const [tableLoading, setTableLoading] = useState(Boolean(new URLSearchParams(window.location.search).get("table")));
   const [kitchenOrders, setKitchenOrders] = useState([]);
   const [kitchenSound, setKitchenSound] = useState(false);
   const [tableHistory, setTableHistory] = useState(null);
+  const [customerDetails, setCustomerDetails] = useState(null);
   const [tableQrImages, setTableQrImages] = useState({});
   const [tableNumbers, setTableNumbers] = useState({});
   const kitchenOrderIds = useRef(new Set());
@@ -48,6 +52,7 @@ function App() {
   const [reportPeriod, setReportPeriod] = useState("daily");
   const [orderDone, setOrderDone] = useState(null);
   const [authMode, setAuthMode] = useState("login");
+  const [adminLoginRequested, setAdminLoginRequested] = useState(false);
   const [authForm, setAuthForm] = useState({ name: "", email: "", password: "" });
   const [checkout, setCheckout] = useState({ name: "", mobile: "", email: "", address: "", specialInstructions: "", paymentMethod: "cod" });
   const [foodForm, setFoodForm] = useState({ name: "", category: "Indian", description: "", price: "", image: "" });
@@ -193,14 +198,35 @@ function App() {
       const result = await api(endpoint, { method: "POST", body: JSON.stringify(authForm) });
       setUser(result.user);
       saveSession(result.token, result.user);
-      setModal("");
       setAuthForm({ name: "", email: "", password: "" });
-      announce(`Welcome${result.user.name ? `, ${result.user.name.split(" ")[0]}` : ""}.`);
+      if (adminLoginRequested) {
+        setAdminLoginRequested(false);
+        setModal("");
+        if (result.user.role === "admin") {
+          await showAdmin();
+          announce("Welcome to the admin dashboard.");
+        } else {
+          announce("This account does not have admin access.");
+        }
+      } else {
+        setModal("");
+        announce(`Welcome${result.user.name ? `, ${result.user.name.split(" ")[0]}` : ""}.`);
+      }
     } catch (error) {
       announce(error.message);
     } finally {
       setBusy(false);
     }
+  }
+
+  function openAdminFromFooter() {
+    if (user?.role === "admin") {
+      showAdmin();
+      return;
+    }
+    setAdminLoginRequested(true);
+    setAuthMode("login");
+    setModal("auth");
   }
 
   function signOut() {
@@ -377,6 +403,13 @@ function App() {
     } catch (error) { announce(error.message); }
   }
 
+  async function openCustomerDetails(customer) {
+    try {
+      const result = await api(`/admin/customers/${customer._id}`);
+      setCustomerDetails(result);
+    } catch (error) { announce(error.message); }
+  }
+
   function tableQrUrl(table) {
     return `${window.location.origin}/?table=${encodeURIComponent(table.qrToken)}`;
   }
@@ -514,7 +547,7 @@ function App() {
           <span className="hidden items-center gap-1 sm:flex"><MapPin size={12} /> Delivering across the city <ChevronDown size={12} /></span>
         </div>
       </div>
-      <header className="sticky top-0 z-30 border-b border-black/[.06] bg-cream/95 backdrop-blur-md">
+      {screen !== "admin" && <header className="sticky top-0 z-30 border-b border-black/[.06] bg-cream/95 backdrop-blur-md">
         <div className="page-shell flex h-[76px] items-center justify-between gap-5">
           <button onClick={() => goHome()} className="flex shrink-0 items-center gap-3 text-left" aria-label="Saffron and Stone home">
             <span className="grid h-10 w-10 place-items-center rounded-full bg-olive text-white"><span className="serif text-xl">S</span></span>
@@ -542,7 +575,7 @@ function App() {
             <button onClick={() => setMobileNav((value) => !value)} className="grid h-10 w-10 place-items-center rounded-full md:hidden" aria-label="Toggle navigation"><MenuIcon size={20} /></button>
           </div>
         </div>
-      </header>
+      </header>}
 
       <main>
         {tableLoading && <div className="bg-[#f4ead8] px-4 py-3 text-center text-xs text-stone-700"><LoaderCircle size={14} className="mr-2 inline animate-spin" />Verifying this table's QR code…</div>}
@@ -646,19 +679,52 @@ function App() {
           {kitchenOrders.length ? <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{kitchenOrders.map((order) => <KitchenOrderCard key={order._id} order={order} onStatus={updateKitchenOrder} />)}</div> : <div className="mt-8 rounded-3xl bg-white p-12 text-center"><UtensilsCrossed className="mx-auto text-olive" /><h2 className="serif mt-3 text-2xl">All caught up.</h2><p className="mt-2 text-xs text-stone-500">New table orders will show up here.</p></div>}
         </section>}
 
-        {screen === "admin" && <section className="page-shell min-h-[70vh] py-12">
-          <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="section-label mb-2">RESTAURANT OPERATIONS</p><h1 className="serif text-4xl">Good morning, {user?.name?.split(" ")[0] || "Admin"}.</h1></div><div className="flex gap-2"><button onClick={showKitchen} className="rounded-full border border-olive/20 px-4 py-2 text-xs font-semibold text-olive">Kitchen display</button><button onClick={signOut} className="rounded-full border border-black/10 px-4 py-2 text-xs font-semibold">Sign out</button></div></div>
-          {busy && !adminData ? <Loading /> : adminData && <>
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-3"><div className="flex rounded-full bg-white p-1"><button onClick={() => setAdminSection("overview")} className={`rounded-full px-4 py-2 text-xs font-semibold ${adminSection === "overview" ? "bg-olive text-white" : "text-stone-500"}`}>Overview</button><button onClick={() => setAdminSection("tables")} className={`rounded-full px-4 py-2 text-xs font-semibold ${adminSection === "tables" ? "bg-olive text-white" : "text-stone-500"}`}>Table management</button></div>{adminSection === "tables" && <div className="flex gap-2"><button onClick={downloadAllQrPdf} className="flex items-center gap-2 rounded-full border border-olive/25 px-4 py-2 text-xs font-semibold text-olive"><Download size={14} /> All QR codes PDF</button><button onClick={createTable} className="rounded-full bg-olive px-4 py-2 text-xs font-semibold text-white">+ Add table</button></div>}</div>
-            {adminSection === "tables" ? <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{adminData.tables?.map((table) => <article key={table._id} className="rounded-2xl border border-black/[.06] bg-white p-5">
+        {screen === "admin" && <section className="admin-layout min-h-screen bg-[#f3f5fa] md:grid md:grid-cols-[220px_minmax(0,1fr)]">
+          <aside className={`${adminSidebarOpen ? "fixed inset-y-0 left-0 z-50 flex" : "hidden"} admin-sidebar w-[220px] flex-col bg-[#1f2227] text-white md:sticky md:top-0 md:flex md:h-screen`}>
+            <div className="flex h-[92px] items-center gap-3 border-b border-white/10 px-5"><span className="grid h-11 w-11 place-items-center rounded-xl bg-[#ff7800]"><UtensilsCrossed size={23} /></span><span><b className="serif block text-[17px] leading-5">Saffron & Stone</b><small className="text-[9px] uppercase tracking-[.18em] text-white/55">Hotel & Restaurant</small></span><button onClick={() => setAdminSidebarOpen(false)} className="ml-auto rounded-lg p-2 text-white/60 md:hidden" aria-label="Close admin menu"><X size={18} /></button></div>
+            <nav className="flex-1 space-y-1 px-3 py-5">
+              {[
+                ["dashboard", LayoutDashboard, "Dashboard"],
+                ["orders", ShoppingBag, "Orders"],
+                ["tables", CalendarDays, "Table Booking"],
+                ["menu", UtensilsCrossed, "Menu Management"],
+                ["customers", Users, "Customers"],
+                ["analytics", BarChart3, "Analytics"],
+                ["settings", Settings, "Settings"],
+              ].map(([section, Icon, label]) => {
+                const active = adminSection === section;
+                return <button key={section} onClick={() => { setAdminSection(section); setAdminSidebarOpen(false); }} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[12px] font-medium transition ${active ? "bg-[#ff7800] text-white shadow-md shadow-orange-900/20" : "text-white/65 hover:bg-white/10 hover:text-white"}`}><Icon size={16} />{label}{section === "orders" && adminData?.orders?.filter((order) => order.status === "Pending").length > 0 && <span className="ml-auto rounded-full bg-[#ff7800] px-1.5 py-0.5 text-[9px] text-white">{adminData.orders.filter((order) => order.status === "Pending").length}</span>}</button>;
+              })}
+            </nav>
+            <div className="border-t border-white/10 p-3"><button onClick={signOut} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[12px] text-white/65 hover:bg-white/10 hover:text-white"><LogOut size={16} /> Logout</button></div>
+          </aside>
+          {adminSidebarOpen && <button className="fixed inset-0 z-40 bg-black/40 md:hidden" onClick={() => setAdminSidebarOpen(false)} aria-label="Close menu overlay" />}
+          <div className="min-w-0">
+            <div className="sticky top-0 z-30 flex h-[62px] items-center justify-between border-b border-black/[.06] bg-white px-4 shadow-sm sm:px-7">
+              <div className="flex items-center gap-3"><button onClick={() => setAdminSidebarOpen(true)} className="rounded-lg p-2 text-stone-600 hover:bg-stone-100 md:hidden" aria-label="Open admin menu"><MenuIcon size={20} /></button><h1 className="text-[16px] font-bold text-slate-800">{({ dashboard: "Admin Dashboard", orders: "Orders", tables: "Table Booking", menu: "Menu Management", customers: "Customers", analytics: "Analytics", settings: "Settings" })[adminSection]}</h1></div>
+              <div className="flex items-center gap-3"><button onClick={() => setAdminSection("orders")} className="relative rounded-full p-2 text-stone-500 hover:bg-stone-100" aria-label="View pending orders"><Bell size={18} />{adminData?.orders?.some((order) => order.status === "Pending") && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-red-500 ring-2 ring-white" />}</button><span className="hidden h-7 w-px bg-stone-200 sm:block" /><span className="grid h-8 w-8 place-items-center rounded-full bg-[#9a5b21] text-xs font-bold text-white">{user?.name?.[0]?.toUpperCase() || "A"}</span><span className="hidden text-[11px] font-semibold text-slate-700 sm:block">{user?.name || "Admin"}<small className="ml-1 text-slate-400">⌄</small></span></div>
+            </div>
+            <div className="p-4 sm:p-6 lg:p-7">
+              {busy && !adminData ? <Loading /> : adminData && <>
+            {adminSection === "tables" && <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><p className="section-label">DINING ROOM</p><h2 className="mt-1 text-lg font-bold text-slate-800">Table management</h2></div><div className="flex gap-2"><button onClick={downloadAllQrPdf} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600"><Download size={14} /> All QR codes PDF</button><button onClick={createTable} className="rounded-lg bg-[#ff7800] px-4 py-2 text-xs font-semibold text-white">+ Add table</button></div></div>}
+            {adminSection === "tables" ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{adminData.tables?.map((table) => <article key={table._id} className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
               <div className="flex items-start justify-between gap-2"><div><p className="section-label">DINING TABLE</p><h2 className="serif mt-1 text-2xl">{table.tableNumber}</h2></div><span className={`rounded-full px-2.5 py-1 text-[9px] font-bold ${table.isActive ? "bg-[#e8eddf] text-olive" : "bg-stone-100 text-stone-500"}`}>{table.isActive ? "ACTIVE" : "INACTIVE"}</span></div>
               <div className="mt-4 flex min-h-[190px] items-center justify-center rounded-xl bg-[#faf9f5]">{tableQrImages[table._id] ? <img src={tableQrImages[table._id]} alt={`QR code for ${table.tableNumber}`} className="h-44 w-44" /> : <LoaderCircle size={20} className="animate-spin text-olive" />}</div>
               <p className="mt-3 text-center text-[10px] text-stone-500">Table state: <b className={table.status === "Occupied" ? "text-saffron" : "text-olive"}>{table.status}</b></p>
               <div className="mt-3 flex flex-wrap justify-center gap-2"><button onClick={() => downloadTableQr(table)} className="flex items-center gap-1 rounded-full border border-black/10 px-3 py-2 text-[10px] font-semibold"><Download size={12} /> Download</button><button onClick={() => printTableQr(table)} className="flex items-center gap-1 rounded-full border border-black/10 px-3 py-2 text-[10px] font-semibold"><Printer size={12} /> Print</button><button onClick={() => openTableHistory(table)} className="rounded-full border border-black/10 px-3 py-2 text-[10px] font-semibold">Order history</button></div>
               <div className="mt-4 grid grid-cols-[1fr_auto] gap-2"><input value={tableNumbers[table._id] ?? table.tableNumber} onChange={(event) => setTableNumbers({ ...tableNumbers, [table._id]: event.target.value.toUpperCase() })} className="form-field py-2 text-xs" aria-label={`Table number for ${table.tableNumber}`} /><button onClick={() => updateTable(table._id, { tableNumber: tableNumbers[table._id] ?? table.tableNumber })} className="rounded-xl bg-olive px-3 text-[10px] font-bold text-white">Save</button></div>
               <div className="mt-3 flex justify-between gap-2"><button onClick={() => updateTable(table._id, { isActive: !table.isActive })} className="text-[10px] font-semibold text-olive">{table.isActive ? "Deactivate QR" : "Activate QR"}</button><button onClick={() => updateTable(table._id, { status: table.status === "Occupied" ? "Available" : "Occupied" })} className="text-[10px] font-semibold text-stone-500">Mark {table.status === "Occupied" ? "available" : "occupied"}</button></div>
-            </article>)}</div> : <>
-            <div className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[["Orders today", adminData.todayOrders, "Since midnight"], ["Gross sales", formatPrice(adminData.todayRevenue), "Paid & delivered orders"], ["Customers", adminData.customerCount, "Registered guests"], ["Menu items", adminData.menuCount, "Currently listed"]].map(([label, value, caption]) => <div key={label} className="rounded-2xl border border-black/[.06] bg-white p-5"><p className="text-xs text-stone-500">{label}</p><p className="serif mt-2 text-3xl">{value}</p><p className="mt-1 text-[10px] text-stone-400">{caption}</p></div>)}</div>
+            </article>)}</div> : adminSection === "dashboard" ? <AdminDashboardHome
+              adminData={adminData}
+              adminName={user?.name}
+              onSection={setAdminSection}
+              onRefresh={showAdmin}
+              onUpdateOrder={updateOrder}
+              reportPeriod={reportPeriod}
+              setReportPeriod={setReportPeriod}
+            /> : <>
+            <div className="mb-5 flex items-center justify-between"><div><p className="section-label">RESTAURANT OPERATIONS</p><h2 className="mt-1 text-lg font-bold text-slate-800">{adminSection === "menu" ? "Menu & categories" : adminSection === "customers" ? "Customer directory" : adminSection === "analytics" ? "Sales reports" : adminSection === "settings" ? "Restaurant settings" : "Order management"}</h2></div><button onClick={showAdmin} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600">Refresh data</button></div>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[["Total orders", adminData.orders?.length || 0, "All recorded orders"], ["Table bookings", adminData.orders?.filter((order) => order.tableNumber).length || 0, "Dine-in orders"], ["Customers", adminData.customerCount, "Registered customers"], ["Revenue", formatPrice(adminData.todayRevenue), "Today · verified sales"]].map(([label, value, caption]) => <div key={label} className="rounded-xl border border-slate-100 bg-white p-4 shadow-sm"><p className="text-xs text-stone-500">{label}</p><p className="mt-2 text-2xl font-bold text-slate-800">{value}</p><p className="mt-1 text-[10px] text-stone-400">{caption}</p></div>)}</div>
             <div className="mt-8 grid gap-7 lg:grid-cols-[.8fr_1.2fr]">
               <div className="rounded-2xl bg-white p-5"><h2 className="serif text-2xl">{editingFood ? "Edit menu item" : "Add to the menu"}</h2><form id="admin-menu-form" onSubmit={saveFood} className="mt-4 grid gap-3">
                 <input required placeholder="Dish name" value={foodForm.name} onChange={(e) => setFoodForm({ ...foodForm, name: e.target.value })} className="form-field" />
@@ -682,7 +748,7 @@ function App() {
                   <div className="mt-3 flex items-center gap-2"><span className="text-[10px] text-stone-500">{order.tableNumber || "Delivery"} · Status</span><select value={order.status} onChange={(e) => updateOrder(order._id, e.target.value)} className="rounded-lg border border-black/10 bg-cream px-2 py-1 text-[10px]">{[order.status, ...(order.source === "table" ? ({ Pending: ["Confirmed", "Rejected"], Confirmed: ["Preparing", "Rejected"], Preparing: ["Ready"], Ready: ["Served"], Served: [] }[order.status] || []) : ({ Pending: ["Confirmed", "Rejected"], Confirmed: ["Preparing", "Rejected"], Preparing: ["Out for Delivery"], "Out for Delivery": ["Delivered"], Delivered: [] }[order.status] || []))].filter((status, index, list) => list.indexOf(status) === index).map((status) => <option key={status}>{status}</option>)}</select></div>
                 </div>)}</div>
                 <h3 className="mt-6 border-t border-black/[.07] pt-5 text-xs font-bold uppercase tracking-wider">Recent customers</h3>
-                <div className="mt-2 max-h-40 overflow-auto">{adminData.customers?.slice(0, 8).map((customer) => <div key={customer._id} className="flex justify-between border-b border-black/[.05] py-2 text-xs"><span>{customer.name}</span><span className="text-stone-400">{customer.email}</span></div>)}</div>
+                <div className="mt-2 max-h-40 overflow-auto">{adminData.customers?.slice(0, 8).map((customer) => <button key={customer._id} onClick={() => openCustomerDetails(customer)} className="flex w-full items-center justify-between border-b border-black/[.05] py-2 text-left text-xs hover:bg-cream"><span><b>{customer.name}</b><small className="ml-2 text-stone-400">{customer.orderCount || 0} orders</small></span><span className="text-stone-400">{customer.email}</span></button>)}</div>
               </div>
             </div>
             <div className="mt-7 rounded-2xl bg-white p-5">
@@ -695,14 +761,16 @@ function App() {
             </div>
             </>}
           </>}
+            </div>
+          </div>
         </section>}
       </main>
 
-      <footer className="border-t border-black/[.07] bg-white/50 py-8">
+      {screen !== "admin" && <footer className="border-t border-black/[.07] bg-white/50 py-8">
         <div className="page-shell flex flex-col justify-between gap-4 text-[10px] text-stone-500 sm:flex-row sm:items-center">
-          <span>© {new Date().getFullYear()} Saffron & Stone. Made for sharing.</span><span className="flex items-center gap-5"><button onClick={() => setModal("auth")} className="hover:text-ink">My account</button><button onClick={showOrders} className="hover:text-ink">Track an order</button><span>11 am – 11 pm · Every day</span></span>
+          <span>© {new Date().getFullYear()} Saffron & Stone. Made for sharing.</span><span className="flex flex-wrap items-center gap-5"><button onClick={() => setModal("auth")} className="hover:text-ink">My account</button><button onClick={showOrders} className="hover:text-ink">Track an order</button><button onClick={openAdminFromFooter} className="font-semibold text-olive hover:text-ink">Admin</button><span>11 am – 11 pm · Every day</span></span>
         </div>
-      </footer>
+      </footer>}
 
       {modal === "cart" && <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onMouseDown={(e) => { if (e.target === e.currentTarget) setModal(""); }}>
         <aside className="fade-up flex h-full w-full max-w-[460px] flex-col bg-cream shadow-2xl">
@@ -717,7 +785,7 @@ function App() {
         </aside>
       </div>}
 
-      {modal === "auth" && <Modal onClose={() => setModal("")}>
+      {modal === "auth" && <Modal onClose={() => { setAdminLoginRequested(false); setModal(""); }}>
         <div className="mx-auto max-w-[370px]">
           <p className="section-label">{authMode === "login" ? "WELCOME BACK" : "COME ON IN"}</p><h2 className="serif mt-2 text-3xl">{authMode === "login" ? "Good to see you." : "Let's get to know you."}</h2><p className="mt-2 text-xs leading-5 text-stone-500">Sign in to follow your orders and make your next visit a little easier.</p>
           <form onSubmit={submitAuth} className="mt-6 grid gap-3">
@@ -770,6 +838,65 @@ function Modal({ children, onClose, wide = false }) {
       <button onClick={onClose} className="absolute right-4 top-4 rounded-full p-2 text-stone-500 hover:bg-black/5" aria-label="Close dialog"><X size={18} /></button>
       {children}
     </section>
+  </div>;
+}
+
+function AdminDashboardHome({ adminData, adminName, onSection, onRefresh, onUpdateOrder, reportPeriod, setReportPeriod }) {
+  const orders = adminData.orders || [];
+  const tableOrders = orders.filter((order) => order.tableNumber);
+  const points = adminData.reports?.[reportPeriod] || [];
+  const maxRevenue = Math.max(1, ...points.map((point) => point.revenue));
+  const chartPoints = points.map((point, index) => {
+    const x = points.length < 2 ? 300 : 36 + (index / (points.length - 1)) * 526;
+    const y = 154 - (point.revenue / maxRevenue) * 124;
+    return { ...point, x, y };
+  });
+  const line = chartPoints.map((point) => `${point.x},${point.y}`).join(" ");
+  const statusClass = {
+    Pending: "bg-amber-100 text-amber-700",
+    Confirmed: "bg-emerald-100 text-emerald-700",
+    Preparing: "bg-blue-100 text-blue-700",
+    Ready: "bg-violet-100 text-violet-700",
+    Served: "bg-emerald-100 text-emerald-700",
+    Delivered: "bg-emerald-100 text-emerald-700",
+    Rejected: "bg-red-100 text-red-600",
+  };
+  const stats = [
+    { label: "Total Orders", value: adminData.totalOrders ?? orders.length, note: `${adminData.todayOrders || 0} placed today`, icon: ShoppingBag, tone: "orange" },
+    { label: "Table Bookings", value: adminData.tableCount ?? 0, note: `${adminData.tables?.filter((table) => table.status === "Occupied").length || 0} currently occupied`, icon: CalendarDays, tone: "green" },
+    { label: "Total Customers", value: adminData.customerCount ?? 0, note: "Registered guests", icon: Users, tone: "purple" },
+    { label: "Total Revenue", value: formatPrice(adminData.totalRevenue ?? 0), note: `${formatPrice(adminData.todayRevenue || 0)} today`, icon: IndianRupee, tone: "mint" },
+  ];
+
+  return <div className="fade-up">
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><p className="text-[11px] font-semibold text-slate-400">{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p><h2 className="mt-1 text-xl font-bold text-slate-800">Welcome back, {adminName || "Admin"} 👋</h2></div><button onClick={onRefresh} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">Refresh dashboard</button></div>
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {stats.map(({ label, value, note, icon: Icon, tone }) => <article key={label} className="flex items-center gap-3 rounded-xl border border-slate-100 bg-white p-4 shadow-sm">
+        <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl dashboard-stat-${tone}`}><Icon size={20} /></span><span className="min-w-0"><span className="block text-[10px] font-medium text-slate-500">{label}</span><b className="block truncate text-xl leading-7 text-slate-800">{value}</b><small className="block truncate text-[9px] text-slate-400">{note}</small></span>
+      </article>)}
+    </div>
+
+    <div className="mt-4 grid items-start gap-4 xl:grid-cols-[1.4fr_.9fr]">
+      <section className="overflow-hidden rounded-xl border border-slate-100 bg-white shadow-sm">
+        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3"><h3 className="flex items-center gap-2 text-[13px] font-bold text-slate-800"><ShoppingBag size={15} /> Recent Orders</h3><button onClick={() => onSection("orders")} className="flex items-center gap-1 text-[10px] font-semibold text-orange-600">View all <ArrowRight size={12} /></button></div>
+        <div className="overflow-x-auto"><table className="w-full min-w-[610px] text-left text-[10px]"><thead className="bg-slate-50 text-slate-500"><tr>{["#", "Customer", "Items", "Amount", "Status", "Action"].map((heading) => <th key={heading} className="px-3 py-2 font-semibold">{heading}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">{orders.slice(0, 5).map((order, index) => <tr key={order._id} className="hover:bg-slate-50/70"><td className="px-3 py-2.5 font-semibold text-slate-700">#{String(order._id).slice(-5).toUpperCase() || 1001 + index}</td><td className="px-3 py-2.5 text-slate-700">{order.customer?.name || "Guest"}</td><td className="max-w-[150px] truncate px-3 py-2.5 text-slate-500">{order.items?.map((item) => item.name).join(", ")}</td><td className="px-3 py-2.5 font-medium text-slate-700">{formatPrice(order.total)}</td><td className="px-3 py-2.5"><span className={`rounded-full px-2 py-1 text-[9px] font-bold ${statusClass[order.status] || "bg-slate-100 text-slate-600"}`}>{order.status}</span></td><td className="px-3 py-2.5"><span className="flex gap-1">{order.status === "Pending" ? <><button onClick={() => onUpdateOrder(order._id, "Confirmed")} className="grid h-6 w-6 place-items-center rounded-md bg-emerald-100 text-emerald-700 hover:bg-emerald-200" aria-label="Accept order"><Check size={13} /></button><button onClick={() => onUpdateOrder(order._id, "Rejected")} className="grid h-6 w-6 place-items-center rounded-md bg-red-100 text-red-600 hover:bg-red-200" aria-label="Reject order"><X size={13} /></button></> : <CheckCircle2 size={16} className="text-emerald-600" />}</span></td></tr>)}</tbody></table></div>
+        {!orders.length && <p className="px-4 py-8 text-center text-xs text-slate-400">New orders will appear here.</p>}
+      </section>
+
+      <section className="overflow-hidden rounded-xl border border-slate-100 bg-white shadow-sm">
+        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3"><h3 className="flex items-center gap-2 text-[13px] font-bold text-slate-800"><CalendarDays size={15} /> Table Booking</h3><button onClick={() => onSection("tables")} className="flex items-center gap-1 text-[10px] font-semibold text-orange-600">View all <ArrowRight size={12} /></button></div>
+        {tableOrders.length ? <div className="divide-y divide-slate-100">{tableOrders.slice(0, 4).map((order) => <div key={order._id} className="grid grid-cols-[1.1fr_1.2fr_.45fr_.8fr] items-center gap-2 px-4 py-3 text-[10px]"><span className="truncate font-semibold text-slate-700">{order.customer?.name || "Guest"}</span><span className="text-slate-500">{new Date(order.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span><b className="text-slate-700">{order.tableNumber}</b><span className={`w-fit rounded-full px-2 py-1 text-[9px] font-bold ${statusClass[order.status] || "bg-slate-100 text-slate-600"}`}>{order.status}</span></div>)}</div> : <div className="p-5 text-center text-[11px] text-slate-400">No dine-in bookings yet.</div>}
+        <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-4 py-2.5 text-[10px]"><span className="text-slate-500">Active tables</span><b className="text-slate-700">{adminData.tables?.filter((table) => table.isActive).length || 0}</b></div>
+      </section>
+    </div>
+
+    <div className="mt-4 grid gap-4 xl:grid-cols-[1.4fr_.9fr]">
+      <section className="rounded-xl border border-slate-100 bg-white p-4 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="flex items-center gap-2 text-[13px] font-bold text-slate-800"><BarChart3 size={15} /> Sales Overview</h3><p className="mt-1 text-[10px] text-slate-400">Revenue from verified and completed orders</p></div><div className="flex rounded-lg bg-slate-100 p-1">{[["daily", "7 Days"], ["weekly", "30 Days"], ["monthly", "3 Months"]].map(([key, label]) => <button key={key} onClick={() => setReportPeriod(key)} className={`rounded-md px-2.5 py-1.5 text-[9px] font-semibold ${reportPeriod === key ? "bg-orange-500 text-white shadow-sm" : "text-slate-500"}`}>{label}</button>)}</div></div>
+        {chartPoints.length ? <div className="mt-3 overflow-hidden"><svg viewBox="0 0 600 190" className="h-[180px] w-full" role="img" aria-label="Sales overview line chart"><defs><linearGradient id="salesFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#ff8a24" stopOpacity=".25" /><stop offset="100%" stopColor="#ff8a24" stopOpacity="0" /></linearGradient></defs>{[30, 70, 110, 150].map((y) => <g key={y}><line x1="36" x2="575" y1={y} y2={y} stroke="#e9edf3" strokeDasharray="3 4" /><text x="4" y={y + 3} fontSize="9" fill="#94a3b8">{Math.round(maxRevenue * (160 - y) / 124).toLocaleString("en-IN")}</text></g>)}<polygon points={`36,160 ${line} 562,160`} fill="url(#salesFill)" /><polyline points={line} fill="none" stroke="#ff7800" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />{chartPoints.map((point) => <g key={point._id}><circle cx={point.x} cy={point.y} r="4" fill="white" stroke="#ff7800" strokeWidth="3"><title>{`${point._id}: ${formatPrice(point.revenue)}`}</title></circle><text x={point.x} y="180" textAnchor="middle" fontSize="8" fill="#94a3b8">{point._id.slice(-5)}</text></g>)}</svg></div> : <p className="py-12 text-center text-xs text-slate-400">Sales data will appear here when orders are completed.</p>}
+      </section>
+      <section className="relative min-h-[220px] overflow-hidden rounded-xl bg-slate-900 shadow-sm"><img src="https://images.unsplash.com/photo-1414235077428-338989a2e8c0?auto=format&fit=crop&w=900&q=85" className="absolute inset-0 h-full w-full object-cover opacity-65" alt="Restaurant dining room" /><div className="absolute inset-0 bg-gradient-to-r from-black/75 via-black/35 to-transparent" /><div className="relative max-w-[290px] p-5 text-white"><p className="text-[9px] font-bold uppercase tracking-[.18em] text-orange-300">SAFFRON & STONE · ADMIN</p><h3 className="mt-3 text-xl font-bold leading-tight">Manage your hotel<br /><span className="text-orange-300">easily & efficiently</span></h3><p className="mt-2 text-[10px] text-white/75">Keep your tables, menu and orders running smoothly.</p><button onClick={() => onSection("settings")} className="mt-4 rounded-lg bg-orange-500 px-3 py-2 text-[10px] font-bold text-white hover:bg-orange-400">Go to Settings <ArrowRight size={12} className="ml-1 inline" /></button></div></section>
+    </div>
   </div>;
 }
 
