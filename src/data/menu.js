@@ -1,0 +1,12 @@
+export const categories = ["All", "Pizza", "Burgers", "Indian", "Chinese", "South Indian", "Drinks", "Desserts"];
+
+export const menuItems = [
+  { _id: "margherita", name: "Garden Margherita", category: "Pizza", description: "San Marzano tomato, creamy mozzarella, basil.", price: 349, rating: 4.9, image: "https://images.unsplash.com/photo-1579751626657-72bc17010498?auto=format&fit=crop&w=900&q=85", tag: "BESTSELLER" },
+  { _id: "truffle-burger", name: "Truffle Smash Burger", category: "Burgers", description: "Double smashed patty, aged cheddar, truffle aioli.", price: 429, rating: 4.8, image: "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=900&q=85", tag: "CHEF'S PICK" },
+  { _id: "thali", name: "Royal Veg Thali", category: "Indian", description: "Seasonal sabzi, dal makhani, rice, breads & pickle.", price: 389, rating: 4.9, image: "https://images.unsplash.com/photo-1546833999-b9f581a1996d?auto=format&fit=crop&w=900&q=85", tag: "COMFORT FOOD" },
+  { _id: "noodles", name: "Chilli Garlic Noodles", category: "Chinese", description: "Wok-tossed noodles, crisp vegetables, house chilli oil.", price: 299, rating: 4.7, image: "https://images.unsplash.com/photo-1569718212165-3a8278d5f624?auto=format&fit=crop&w=900&q=85", tag: "" },
+  { _id: "dosa", name: "Masala Paper Dosa", category: "South Indian", description: "Golden, ghee-roasted dosa with spiced potato & chutneys.", price: 249, rating: 4.8, image: "https://images.unsplash.com/photo-1668236543090-82eba5ee5976?auto=format&fit=crop&w=900&q=85", tag: "GUEST FAVOURITE" },
+  { _id: "lemonade", name: "Mint Lime Cooler", category: "Drinks", description: "Fresh lime, muddled mint, a little sparkle.", price: 149, rating: 4.6, image: "https://images.unsplash.com/photo-1513558161293-cdaf765edfd7?auto=format&fit=crop&w=900&q=85", tag: "REFRESHING" },
+  { _id: "tiramisu", name: "House Tiramisu", category: "Desserts", description: "Espresso-soaked sponge, mascarpone, cocoa dust.", price: 229, rating: 4.9, image: "https://images.unsplash.com/photo-1571877227200-a0d98ea607e9?auto=format&fit=crop&w=900&q=85", tag: "MADE IN-HOUSE" },
+  { _id: "pepperoni", name: "Smoked Pepperoni Pizza", category: "Pizza", description: "Wood-fired crust, smoked pepperoni, mozzarella.", price: 449, rating: 4.8, image: "https://images.unsplash.com/photo-1628840042765-356cda07504e?auto=format&fit=crop&w=900&q=85", tag: "NEW" },
+];
